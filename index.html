@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HomeCast</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="HomeCast">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  :root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--text:#e8eaf0;--muted:#9aa3b2;--accent:#4f8cff;--ok:#2ecc71;--warn:#f5a623;--err:#ff5c5c}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  [hidden]{display:none!important}
+  .wrap{max-width:760px;margin:0 auto;padding:20px 16px 40px}
+  h1{font-size:28px;margin:8px 0 4px} h2{font-size:18px;margin:0 0 10px}
+  p{margin:6px 0}.muted{color:var(--muted);font-size:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0}
+  button,select,input{font:inherit;color:inherit}
+  button{background:var(--accent);border:0;border-radius:10px;padding:12px 18px;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid var(--line)}
+  button.danger{background:var(--err)}
+  button:disabled{opacity:.45;cursor:default}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .big{display:block;width:100%;padding:22px;font-size:19px;margin:12px 0;text-align:left}
+  .big small{display:block;font-weight:400;opacity:.8;font-size:14px;margin-top:4px}
+  .code{font:700 44px/1.1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:6px;margin:8px 0}
+  input.codein{width:100%;font:700 30px ui-monospace,Menlo,Consolas,monospace;letter-spacing:6px;text-align:center;text-transform:uppercase;padding:14px;border-radius:10px;border:1px solid var(--line);background:#0c0e12}
+  select{background:#0c0e12;border:1px solid var(--line);border-radius:10px;padding:11px}
+  .status{padding:10px 12px;border-radius:10px;background:#11141a;border:1px solid var(--line);font-size:14px}
+  .status.ok{border-color:var(--ok)}.status.warn{border-color:var(--warn)}.status.err{border-color:var(--err)}
+  #preview{width:100%;max-height:300px;background:#000;border-radius:10px;margin-top:12px}
+  .pair{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+  #qr{background:#fff;padding:8px;border-radius:8px;line-height:0}
+  #qr img,#qr canvas{width:120px;height:120px}
+  ul.devs{list-style:none;padding:0;margin:0}
+  ul.devs li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+  ul.devs li:first-child{border-top:0}
+  #pendingCard{border-color:var(--warn)}
+  /* viewer */
+  #vWatch{position:fixed;inset:0;background:#000;z-index:10}
+  #vWatch video{width:100%;height:100%;object-fit:contain;background:#000}
+  #vOverlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--muted);pointer-events:none}
+  #vControls{position:absolute;left:0;right:0;bottom:0;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:16px 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.8));transition:opacity .25s}
+  #vControls.hide{opacity:0;pointer-events:none}
+  #vControls button{background:rgba(255,255,255,.14);backdrop-filter:blur(6px)}
+  #unmuteBig{position:absolute;top:calc(16px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--accent)}
+  .spinner{width:34px;height:34px;border:3px solid #333;border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite;margin-bottom:14px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<!-- ============ HOME ============ -->
+<section class="screen" id="home">
+  <div class="wrap">
+    <h1>📺 HomeCast</h1>
+    <p class="muted">Stream anything on your PC (a browser tab, a video player, a DVD) to your phone. Devices must be paired with a code on each side.</p>
+    <button class="big" id="goShare">💻 This is my PC: share from here<small>Use Chrome or Edge on your computer</small></button>
+    <button class="big ghost" id="goWatch">📱 This is my phone: watch here<small>Tip: add this page to your home screen</small></button>
+  </div>
+</section>
+
+<!-- ============ HOST (PC) ============ -->
+<section class="screen" id="host" hidden>
+  <div class="wrap">
+    <div class="row" style="justify-content:space-between">
+      <h1>💻 Share from PC</h1>
+      <button class="ghost" id="hostBack">Back</button>
+    </div>
+    <div class="status" id="hostStatus">Starting…</div>
+
+    <div class="card" id="pendingCard" hidden>
+      <h2>📱 <span id="pendingName"></span> wants to connect</h2>
+      <p>Type the 6-digit code shown on that phone to approve it.</p>
+      <input class="codein" id="pendingInput" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000000">
+      <div class="row" style="margin-top:12px">
+        <button id="approveBtn">Approve</button>
+        <button class="ghost" id="rejectBtn">Reject</button>
+      </div>
+      <p class="muted" id="pendingMsg"></p>
+    </div>
+
+    <div class="card">
+      <h2>1 · Pairing code</h2>
+      <div class="pair">
+        <div>
+          <div class="code" id="hostCode">------</div>
+          <p class="muted">On your phone, open HomeCast, tap <b>Watch</b> and enter this code.<br>Or scan the QR code.</p>
+          <button class="ghost" id="newCodeBtn">Make a new code</button>
+        </div>
+        <div id="qr"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2 · What to share</h2>
+      <div class="row">
+        <select id="quality">
+          <option value="saver">480p · data saver</option>
+          <option value="720">720p · 30fps</option>
+          <option value="1080" selected>1080p · 30fps</option>
+          <option value="1080-60">1080p · 60fps</option>
+        </select>
+        <button id="shareBtn">Choose tab / window / screen</button>
+        <button class="danger" id="stopBtn" hidden>Stop sharing</button>
+      </div>
+      <p class="muted" id="audioNote">For sound: tick <b>“Share tab audio”</b> (for a browser tab) or <b>“Share system audio”</b> (for the entire screen) in the picker.</p>
+      <video id="preview" muted playsinline autoplay hidden></video>
+    </div>
+
+    <div class="card">
+      <h2>3 · Connected phones</h2>
+      <ul class="devs" id="devList"><li class="muted">No devices yet.</li></ul>
+    </div>
+
+    <div class="card muted">
+      <b>Tips</b><br>
+      • <b>Web video:</b> pick the browser tab and tick “Share tab audio”.<br>
+      • <b>DVD:</b> play it in a player such as VLC, then choose <b>Entire screen</b> and tick “Share system audio” (Windows). Picking just the VLC window works too, but without sound.<br>
+      • Keep this tab open while you stream. Some protected players and streaming apps show a black screen when captured.
+    </div>
+  </div>
+</section>
+
+<!-- ============ VIEWER (PHONE) ============ -->
+<section class="screen" id="viewer" hidden>
+  <div class="wrap" id="vConnect">
+    <div class="row" style="justify-content:space-between">
+      <h1>📱 Watch</h1>
+      <button class="ghost" id="viewerBack">Back</button>
+    </div>
+    <div class="card">
+      <h2>Enter the code shown on your PC</h2>
+      <input class="codein" id="codeInput" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123">
+      <button class="big" id="connectBtn" style="text-align:center">Connect</button>
+      <div class="status" id="vStatus" hidden></div>
+    </div>
+    <p class="muted">Add this page to your home screen to open it like an app. On iPhone, tap Share → Add to Home Screen. On Android, tap ⋮ → Add to Home screen.</p>
+  </div>
+
+  <div class="wrap" id="vVerify" hidden>
+    <h1>🔐 Confirm on your PC</h1>
+    <div class="card" style="text-align:center">
+      <p>Type this code on your PC to approve this phone:</p>
+      <div class="code" id="verifyCode">------</div>
+      <p class="muted" id="verifyMsg">Waiting for approval…</p>
+      <button class="ghost" id="cancelVerify">Cancel</button>
+    </div>
+  </div>
+
+  <div id="vWatch" hidden>
+    <video id="remote" playsinline autoplay></video>
+    <div id="vOverlay"><div class="spinner"></div><div id="vOverlayText">Paired! Waiting for your PC to choose something to share…</div></div>
+    <button id="unmuteBig" hidden>🔊 Tap for sound</button>
+    <div id="vControls">
+      <button id="muteBtn">🔇 Mute</button>
+      <button id="fsBtn">⛶ Fullscreen</button>
+      <button id="discBtn">✕ Disconnect</button>
+    </div>
+  </div>
+</section>
+
+<script>
+(() => {
+'use strict';
+const PREFIX = 'homecast-v1-';
+const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no 0/O/1/I/L mix-ups
+const MAX_TRIES = 3;
+const ICE = { iceServers: [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' }
+]};
+const QUALITY = {
+  'saver':   { w: 854,  h: 480,  fps: 30, br: 1500000 },
+  '720':     { w: 1280, h: 720,  fps: 30, br: 4000000 },
+  '1080':    { w: 1920, h: 1080, fps: 30, br: 8000000 },
+  '1080-60': { w: 1920, h: 1080, fps: 60, br: 12000000 }
+};
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch { return null; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch {} }
+};
+function randCode(n, alphabet){
+  const a = new Uint32Array(n); crypto.getRandomValues(a);
+  return Array.from(a, x => alphabet[x % alphabet.length]).join('');
+}
+const pretty = c => c.slice(0,3) + ' ' + c.slice(3);
+function show(id){ document.querySelectorAll('section.screen').forEach(s => s.hidden = s.id !== id); }
+function setStatus(el, msg, kind){ el.hidden = false; el.textContent = msg; el.className = 'status' + (kind ? ' ' + kind : ''); }
+function setMode(mode){
+  const u = new URL(location.href);
+  if (mode) u.searchParams.set('mode', mode); else u.searchParams.delete('mode');
+  u.searchParams.delete('code');
+  history.replaceState(null, '', u);
+}
+function libsOk(){
+  if (typeof Peer === 'undefined') { alert('Could not load the connection library. Check your internet connection and reload.'); return false; }
+  return true;
+}
+
+/* =====================================================================
+   HOST (PC)
+   ===================================================================== */
+const host = { peer: null, code: null, stream: null, viewers: new Map(), pending: null, retries: 0 };
+const hostStatus = (m, k) => setStatus($('hostStatus'), m, k);
+
+function startHost(){
+  if (!libsOk()) return;
+  show('host'); setMode('share');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+    hostStatus('This browser can’t share its screen. Use Chrome or Edge on a computer. Phones can only watch.', 'err');
+    $('shareBtn').disabled = true;
+  }
+  let code = store.get('hc_host_code');
+  if (!code || code.length !== 6) { code = randCode(6, ALPHA); store.set('hc_host_code', code); }
+  openHostPeer(code);
+}
+
+function openHostPeer(code){
+  if (host.peer) { const old = host.peer; host.peer = null; old.destroy(); }
+  host.code = code;
+  $('hostCode').textContent = pretty(code);
+  drawQR(code);
+  hostStatus('Connecting to pairing service…');
+  const peer = new Peer(PREFIX + code.toLowerCase(), { config: ICE, debug: 1 });
+  host.peer = peer;
+  peer.on('open', () => { if (peer !== host.peer) return; host.retries = 0; hostStatus('Ready. Enter the code on your phone.', 'ok'); });
+  peer.on('connection', conn => { if (peer === host.peer) handleIncoming(conn); });
+  peer.on('call', call => call.close());   // the PC never accepts incoming media
+  peer.on('disconnected', () => {
+    if (peer !== host.peer || peer.destroyed) return;
+    hostStatus('Lost the pairing service. Reconnecting… (streams already running keep going)', 'warn');
+    setTimeout(() => { if (peer === host.peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000);
+  });
+  peer.on('error', err => {
+    if (peer !== host.peer) return;
+    if (err.type === 'unavailable-id') {
+      if (host.retries++ < 4) { hostStatus('Code still held by a previous session. Retrying…', 'warn'); setTimeout(() => { if (peer === host.peer) openHostPeer(code); }, 4000); }
+      else newHostCode();
+    } else if (['network','server-error','socket-error','socket-closed'].includes(err.type)) {
+      hostStatus('Network problem: ' + err.message, 'err');
+    } else console.warn('[host]', err.type, err);
+  });
+}
+
+function newHostCode(){
+  for (const id of [...host.viewers.keys()]) dropViewer(id, true);
+  if (host.pending) { try { host.pending.conn.close(); } catch {} host.pending = null; hidePending(); }
+  const code = randCode(6, ALPHA); store.set('hc_host_code', code);
+  host.retries = 0; openHostPeer(code);
+}
+
+function drawQR(code){
+  const box = $('qr'); box.innerHTML = '';
+  if (typeof QRCode === 'undefined') { box.hidden = true; return; }
+  const u = new URL(location.href);
+  u.search = ''; u.hash = '';
+  u.searchParams.set('mode', 'watch'); u.searchParams.set('code', code);
+  new QRCode(box, { text: u.toString(), width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
+}
+
+function handleIncoming(conn){
+  conn.on('data', msg => onHostData(conn, msg));
+  conn.on('close', () => dropViewer(conn.peer));
+  conn.on('error', () => dropViewer(conn.peer));
+}
+
+function onHostData(conn, msg){
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.t === 'hello') {
+    if (host.viewers.has(conn.peer)) return;
+    if (host.pending && host.pending.conn.open && host.pending.conn !== conn) {
+      conn.send({ t: 'busy' }); setTimeout(() => conn.close(), 400); return;
+    }
+    const code = String(msg.code || '').replace(/\D/g, '');
+    if (code.length !== 6) { conn.close(); return; }
+    clearTimeout(host.pending && host.pending.timer);
+    host.pending = {
+      conn, code, tries: 0,
+      name: String(msg.name || 'A device').slice(0, 40),
+      timer: setTimeout(() => rejectPending('Approval timed out.'), 120000)
+    };
+    $('pendingName').textContent = host.pending.name;
+    $('pendingMsg').textContent = '';
+    $('pendingInput').value = '';
+    $('pendingCard').hidden = false;
+    $('pendingInput').focus();
+    try { new Notification('HomeCast', { body: host.pending.name + ' wants to connect' }); } catch {}
+  }
+}
+
+function approvePending(){
+  const p = host.pending; if (!p) return;
+  const typed = $('pendingInput').value.replace(/\D/g, '');
+  if (typed === p.code) {
+    clearTimeout(p.timer);
+    host.viewers.set(p.conn.peer, { conn: p.conn, name: p.name, call: null });
+    host.pending = null; hidePending();
+    p.conn.send({ t: host.stream ? 'paired' : 'waiting' });
+    if (host.stream) callViewer(p.conn.peer);
+    renderViewers();
+    hostStatus(p.name + ' paired.', 'ok');
+  } else {
+    p.tries++;
+    const left = MAX_TRIES - p.tries;
+    if (left <= 0) { rejectPending('Too many wrong codes. That device was disconnected.'); return; }
+    p.conn.send({ t: 'wrong', left });
+    $('pendingMsg').textContent = `That code doesn’t match. ${left} attempt${left === 1 ? '' : 's'} left.`;
+    $('pendingInput').value = ''; $('pendingInput').focus();
+  }
+}
+
+function rejectPending(reason){
+  const p = host.pending; if (!p) return;
+  clearTimeout(p.timer);
+  host.pending = null; hidePending();
+  try { p.conn.send({ t: 'rejected' }); } catch {}
+  setTimeout(() => { try { p.conn.close(); } catch {} }, 400);
+  if (reason) hostStatus(reason, 'warn');
+}
+function hidePending(){ $('pendingCard').hidden = true; }
+
+function dropViewer(id, sendBye){
+  if (host.pending && host.pending.conn.peer === id) { clearTimeout(host.pending.timer); host.pending = null; hidePending(); }
+  const v = host.viewers.get(id); if (!v) return;
+  host.viewers.delete(id);
+  if (v.call) { try { v.call.close(); } catch {} }
+  if (sendBye) { try { v.conn.send({ t: 'rejected' }); } catch {} }
+  setTimeout(() => { try { v.conn.close(); } catch {} }, 300);
+  renderViewers();
+}
+
+function renderViewers(){
+  const ul = $('devList'); ul.innerHTML = '';
+  if (!host.viewers.size) { ul.innerHTML = '<li class="muted">No devices yet.</li>'; return; }
+  for (const [id, v] of host.viewers) {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.textContent = `📱 ${v.name} · ${v.call ? 'watching' : 'paired, waiting for you to share'}`;
+    const btn = document.createElement('button');
+    btn.className = 'ghost'; btn.textContent = 'Disconnect';
+    btn.onclick = () => dropViewer(id, true);
+    li.append(name, btn); ul.append(li);
+  }
+}
+
+function callViewer(id){
+  const v = host.viewers.get(id);
+  if (!v || !host.stream || !host.peer) return;
+  if (v.call) { try { v.call.close(); } catch {} }
+  const call = host.peer.call(id, host.stream);
+  v.call = call;
+  call.on('close', () => { if (v.call === call) { v.call = null; renderViewers(); } });
+  call.on('error', e => console.warn('[call]', e));
+  const pc = call.peerConnection;
+  if (pc) pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'connected') applyBitrate(pc); });
+  renderViewers();
+}
+
+async function applyBitrate(pc){
+  const q = QUALITY[$('quality').value];
+  for (const s of pc.getSenders()) {
+    if (!s.track || s.track.kind !== 'video') continue;
+    const p = s.getParameters();
+    if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+    p.encodings[0].maxBitrate = q.br;
+    p.encodings[0].maxFramerate = q.fps;
+    try { await s.setParameters(p); } catch (e) { console.warn('bitrate', e); }
+  }
+}
+
+async function startShare(){
+  const q = QUALITY[$('quality').value];
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: q.fps, max: q.fps } },
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      systemAudio: 'include', selfBrowserSurface: 'exclude', surfaceSwitching: 'include'
+    });
+  } catch (e) {
+    if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') hostStatus('Couldn’t start sharing: ' + e.message, 'err');
+    return;
+  }
+  stopShare(true);
+  host.stream = stream;
+  const vt = stream.getVideoTracks()[0];
+  if (vt) {
+    try { vt.contentHint = 'motion'; } catch {}
+    vt.addEventListener('ended', () => { if (host.stream === stream) stopShare(); });
+  }
+  $('preview').srcObject = stream; $('preview').hidden = false;
+  $('audioNote').innerHTML = stream.getAudioTracks().length
+    ? '🔊 Sound is included.'
+    : '🔇 <b>No sound captured.</b> Choose again and tick “Share tab audio” or “Share system audio”.';
+  $('shareBtn').textContent = 'Change what’s shared';
+  $('stopBtn').hidden = false;
+  for (const [id, v] of host.viewers) { v.conn.send({ t: 'paired' }); callViewer(id); }
+  hostStatus(host.viewers.size ? 'Streaming to your phone.' : 'Sharing. Waiting for a phone to pair.', 'ok');
+}
+
+function stopShare(silent){
+  if (host.stream) { host.stream.getTracks().forEach(t => t.stop()); host.stream = null; }
+  for (const v of host.viewers.values()) {
+    if (v.call) { try { v.call.close(); } catch {} v.call = null; }
+    if (!silent && v.conn.open) v.conn.send({ t: 'waiting' });
+  }
+  if (!silent) {
+    $('preview').srcObject = null; $('preview').hidden = true;
+    $('shareBtn').textContent = 'Choose tab / window / screen';
+    $('stopBtn').hidden = true;
+    hostStatus('Sharing stopped. Phones stay paired.', 'ok');
+  }
+  renderViewers();
+}
+
+$('quality').addEventListener('change', () => {
+  if (!host.stream) return;
+  const q = QUALITY[$('quality').value];
+  const vt = host.stream.getVideoTracks()[0];
+  if (vt) vt.applyConstraints({ width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: q.fps, max: q.fps } }).catch(() => {});
+  for (const v of host.viewers.values()) if (v.call && v.call.peerConnection) applyBitrate(v.call.peerConnection);
+});
+
+$('shareBtn').onclick = startShare;
+$('stopBtn').onclick = () => stopShare();
+$('newCodeBtn').onclick = () => { if (confirm('Make a new pairing code? Connected phones will be disconnected.')) newHostCode(); };
+$('approveBtn').onclick = approvePending;
+$('rejectBtn').onclick = () => rejectPending('Device rejected.');
+$('pendingInput').addEventListener('keydown', e => { if (e.key === 'Enter') approvePending(); });
+$('hostBack').onclick = () => {
+  if (host.stream && !confirm('Stop sharing and go back?')) return;
+  stopShare(true);
+  for (const id of [...host.viewers.keys()]) dropViewer(id, true);
+  if (host.peer) { const p = host.peer; host.peer = null; p.destroy(); }
+  setMode(null); show('home');
+};
+
+/* =====================================================================
+   VIEWER (PHONE)
+   ===================================================================== */
+const viewer = { peer: null, conn: null, call: null, hostId: null, code: null, state: 'idle', wake: null, hideTimer: null };
+const vStatus = (m, k) => setStatus($('vStatus'), m, k);
+function vShow(which){ ['vConnect','vVerify','vWatch'].forEach(id => $(id).hidden = id !== which); }
+
+function startViewer(prefill){
+  if (!libsOk()) return;
+  show('viewer'); setMode('watch'); vShow('vConnect');
+  $('codeInput').value = prefill || store.get('hc_last_code') || '';
+}
+
+function deviceName(){
+  const ua = navigator.userAgent;
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Android phone' : 'Android tablet';
+  return 'Browser';
+}
+
+function viewerCleanup(){
+  const p = viewer.peer;
+  viewer.peer = null; viewer.conn = null; viewer.state = 'idle';
+  if (viewer.call) { try { viewer.call.close(); } catch {} viewer.call = null; }
+  if (p) p.destroy();
+  const v = $('remote'); v.srcObject = null;
+  releaseWake();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+
+function viewerLost(msg){
+  viewerCleanup();
+  vShow('vConnect');
+  if (msg) vStatus(msg, 'err');
+}
+
+function viewerConnect(){
+  const raw = $('codeInput').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (raw.length !== 6) { vStatus('Enter the 6-character code shown on your PC.', 'err'); return; }
+  store.set('hc_last_code', raw);
+  viewerCleanup();
+  viewer.hostId = PREFIX + raw.toLowerCase();
+  viewer.code = randCode(6, '0123456789');
+  vStatus('Connecting…');
+  $('connectBtn').disabled = true;
+  const peer = new Peer({ config: ICE, debug: 1 });
+  viewer.peer = peer;
+  const giveUp = setTimeout(() => { if (peer === viewer.peer && viewer.state === 'idle') viewerLost('Couldn’t reach your PC. Is HomeCast open on it?'); }, 20000);
+
+  peer.on('open', () => {
+    if (peer !== viewer.peer) return;
+    const conn = peer.connect(viewer.hostId, { reliable: true });
+    viewer.conn = conn;
+    conn.on('open', () => {
+      if (peer !== viewer.peer) return;
+      clearTimeout(giveUp);
+      viewer.state = 'verifying';
+      conn.send({ t: 'hello', name: deviceName(), code: viewer.code });
+      $('verifyCode').textContent = pretty(viewer.code);
+      $('verifyMsg').textContent = 'Waiting for approval…';
+      vShow('vVerify');
+    });
+    conn.on('data', msg => { if (peer === viewer.peer) onViewerData(msg); });
+    conn.on('close', () => { if (peer === viewer.peer) viewerLost('The connection to your PC ended.'); });
+  });
+
+  peer.on('call', call => {
+    if (peer !== viewer.peer) return;
+    if (call.peer !== viewer.hostId || (viewer.state !== 'paired' && viewer.state !== 'watching')) { call.close(); return; }
+    call.answer();
+    if (viewer.call) { try { viewer.call.close(); } catch {} }
+    viewer.call = call;
+    call.on('stream', s => playStream(s));
+    call.on('close', () => { if (viewer.call === call) viewer.call = null; });
+  });
+
+  peer.on('error', err => {
+    if (peer !== viewer.peer) return;
+    clearTimeout(giveUp);
+    if (err.type === 'peer-unavailable') viewerLost('No PC found with that code. Check the code and make sure HomeCast is open on your PC.');
+    else if (['network','server-error','socket-error','socket-closed','browser-incompatible'].includes(err.type)) viewerLost('Connection problem: ' + err.message);
+    else console.warn('[viewer]', err.type, err);
+  });
+  peer.on('close', () => { $('connectBtn').disabled = false; });
+  setTimeout(() => { $('connectBtn').disabled = false; }, 1500);
+}
+
+function onViewerData(msg){
+  if (!msg || typeof msg !== 'object') return;
+  switch (msg.t) {
+    case 'wrong':
+      $('verifyMsg').textContent = `The code typed on the PC was wrong. ${msg.left} attempt${msg.left === 1 ? '' : 's'} left.`;
+      break;
+    case 'busy':
+      viewerLost('Your PC is approving another device. Try again in a moment.'); break;
+    case 'rejected':
+      viewerLost('Your PC didn’t approve this phone, or disconnected it.'); break;
+    case 'waiting':
+      viewer.state = 'paired';
+      if (viewer.call) { try { viewer.call.close(); } catch {} viewer.call = null; }
+      $('remote').srcObject = null;
+      showOverlay('Paired! Waiting for your PC to choose something to share…');
+      vShow('vWatch'); showControls(); break;
+    case 'paired':
+      viewer.state = 'paired';
+      if (!viewer.call) showOverlay('Paired! Starting video…');
+      vShow('vWatch'); showControls(); break;
+  }
+}
+
+function showOverlay(text){ $('vOverlayText').textContent = text; $('vOverlay').hidden = false; }
+
+function playStream(stream){
+  viewer.state = 'watching';
+  const v = $('remote');
+  v.srcObject = stream;
+  v.muted = false;
+  $('vOverlay').hidden = true;
+  v.play().then(() => { $('unmuteBig').hidden = true; updateMuteBtn(); })
+   .catch(() => { v.muted = true; v.play().catch(() => {}); $('unmuteBig').hidden = false; updateMuteBtn(); });
+  requestWake();
+  showControls();
+}
+
+function updateMuteBtn(){ $('muteBtn').textContent = $('remote').muted ? '🔊 Unmute' : '🔇 Mute'; }
+function toggleMute(){
+  const v = $('remote'); v.muted = !v.muted;
+  if (!v.muted) v.play().catch(() => {});
+  $('unmuteBig').hidden = true; updateMuteBtn();
+}
+
+function showControls(){
+  const c = $('vControls'); c.classList.remove('hide');
+  clearTimeout(viewer.hideTimer);
+  if (viewer.state === 'watching') viewer.hideTimer = setTimeout(() => c.classList.add('hide'), 3500);
+}
+
+function goFullscreen(){
+  const box = $('vWatch'), v = $('remote');
+  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+  if (box.requestFullscreen) {
+    box.requestFullscreen().then(() => {
+      if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+    }).catch(() => { if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); });
+  } else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();   // iPhone
+}
+
+async function requestWake(){
+  try { if ('wakeLock' in navigator && !viewer.wake) { viewer.wake = await navigator.wakeLock.request('screen'); viewer.wake.addEventListener('release', () => viewer.wake = null); } } catch {}
+}
+function releaseWake(){ if (viewer.wake) { viewer.wake.release().catch(() => {}); viewer.wake = null; } }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && viewer.state === 'watching') requestWake(); });
+
+$('connectBtn').onclick = viewerConnect;
+$('codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') viewerConnect(); });
+$('cancelVerify').onclick = () => viewerLost();
+$('unmuteBig').onclick = toggleMute;
+$('muteBtn').onclick = e => { e.stopPropagation(); toggleMute(); showControls(); };
+$('fsBtn').onclick = e => { e.stopPropagation(); goFullscreen(); showControls(); };
+$('discBtn').onclick = e => { e.stopPropagation(); viewerLost(); $('vStatus').hidden = true; };
+$('vWatch').addEventListener('click', () => {
+  const c = $('vControls');
+  if (c.classList.contains('hide')) showControls(); else if (viewer.state === 'watching') c.classList.add('hide');
+});
+$('viewerBack').onclick = () => { viewerCleanup(); setMode(null); show('home'); };
+
+/* =====================================================================
+   ROUTING
+   ===================================================================== */
+$('goShare').onclick = startHost;
+$('goWatch').onclick = () => startViewer();
+window.addEventListener('pagehide', () => { if (host.peer) host.peer.destroy(); if (viewer.peer) viewer.peer.destroy(); });
+
+const params = new URLSearchParams(location.search);
+const mode = params.get('mode');
+if (mode === 'share') startHost();
+else if (mode === 'watch') startViewer((params.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6));
+else {
+  show('home');
+  if (/Android|iPhone|iPad/.test(navigator.userAgent)) { $('goWatch').classList.remove('ghost'); $('goShare').classList.add('ghost'); }
+}
+})();
+</script>
+</body>
+</html>
