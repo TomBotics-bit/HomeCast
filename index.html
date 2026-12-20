@@ -53,6 +53,18 @@
   #vControls.hide{opacity:0;pointer-events:none}
   #vControls button{background:rgba(255,255,255,.14);backdrop-filter:blur(6px)}
   #unmuteBig{position:absolute;top:calc(16px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--accent)}
+  input.txt{background:#0c0e12;border:1px solid var(--line);border-radius:10px;padding:11px;min-width:0;flex:1}
+  label.chk{display:flex;gap:10px;align-items:center;margin:12px 0;cursor:pointer}
+  label.chk input{width:20px;height:20px}
+  #ctlBar{position:absolute;top:0;left:0;right:0;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:calc(10px + env(safe-area-inset-top)) 10px 10px;background:linear-gradient(rgba(0,0,0,.85),transparent);z-index:2}
+  #ctlBar button{background:rgba(255,255,255,.16);padding:10px 12px;font-size:15px}
+  #ctlBar button.on{background:var(--accent)}
+  #vWatch.ctl,#vWatch.ctl video{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  #ctlHint{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;font-size:12px;color:#bbb;pointer-events:none}
+  .ripple{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border:2px solid #fff;border-radius:50%;pointer-events:none;animation:rip .45s ease-out forwards;z-index:3}
+  .ripple.right{border-color:var(--warn)}
+  @keyframes rip{from{transform:scale(.3);opacity:1}to{transform:scale(1.25);opacity:0}}
+  #kbd{position:absolute;top:0;left:0;width:1px;height:1px;opacity:.01;font-size:16px;border:0;padding:0}
   .spinner{width:34px;height:34px;border:3px solid #333;border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite;margin-bottom:14px}
   @keyframes spin{to{transform:rotate(360deg)}}
 </style>
@@ -113,7 +125,14 @@
         <button id="shareBtn">Choose tab / window / screen</button>
         <button class="danger" id="stopBtn" hidden>Stop sharing</button>
       </div>
-      <p class="muted" id="audioNote">For sound: tick <b>“Share tab audio”</b> (for a browser tab) or <b>“Share system audio”</b> (for the entire screen) in the picker.</p>
+      <div class="row" style="margin-top:12px">
+        <label class="muted" for="audioSrc">Sound:</label>
+        <select id="audioSrc" style="flex:1;min-width:0">
+          <option value="">From the share picker (tab audio / system audio)</option>
+        </select>
+        <button class="ghost" id="audioScan">Find sound devices</button>
+      </div>
+      <p class="muted" id="audioNote">For sound: tick <b>“Share tab audio”</b> (for a browser tab) or <b>“Share system audio”</b> (for the entire screen) in the picker. <b>Sharing just one window (like VLC) never includes sound.</b> For VLC, share the <b>Entire screen</b>, or pick a sound device such as “Stereo Mix” above.</p>
       <video id="preview" muted playsinline autoplay hidden></video>
     </div>
 
@@ -122,10 +141,22 @@
       <ul class="devs" id="devList"><li class="muted">No devices yet.</li></ul>
     </div>
 
+    <div class="card">
+      <h2>4 · Remote control (optional)</h2>
+      <p class="muted">Let a paired phone click, drag, scroll and type on this PC. This needs the <b>HomeCast helper</b> running on this PC (see the README), and you must share your <b>Entire screen</b>.</p>
+      <div class="row">
+        <input class="txt" id="helperToken" placeholder="Helper code, e.g. ABCD-1234" autocomplete="off" spellcheck="false">
+        <button id="helperBtn">Connect helper</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="allowCtl" disabled> Allow paired phones to control this PC</label>
+      <div class="status" id="helperStatus">Helper not connected.</div>
+    </div>
+
     <div class="card muted">
       <b>Tips</b><br>
       • <b>Web video:</b> pick the browser tab and tick “Share tab audio”.<br>
-      • <b>DVD:</b> play it in a player such as VLC, then choose <b>Entire screen</b> and tick “Share system audio” (Windows). Picking just the VLC window works too, but without sound.<br>
+      • <b>DVD / VLC:</b> choose <b>Entire screen</b> and tick “Share system audio” (Windows). Sharing only the VLC window gives <b>no sound</b>. If you must share just the window, pick “Stereo Mix” under Sound.<br>
+      • <b>Remote control</b> needs the helper program and an Entire screen share.<br>
       • Keep this tab open while you stream. Some protected players and streaming apps show a black screen when captured.
     </div>
   </div>
@@ -161,7 +192,20 @@
     <video id="remote" playsinline autoplay></video>
     <div id="vOverlay"><div class="spinner"></div><div id="vOverlayText">Paired! Waiting for your PC to choose something to share…</div></div>
     <button id="unmuteBig" hidden>🔊 Tap for sound</button>
+    <div id="ctlBar" hidden>
+      <button id="kbBtn">⌨️ Type</button>
+      <button data-key="esc">Esc</button>
+      <button data-key="space">Space</button>
+      <button data-key="enter">⏎</button>
+      <button data-key="playpause">⏯</button>
+      <button data-key="volumedown">🔉</button>
+      <button data-key="volumeup">🔊</button>
+      <button id="ctlExit" class="on">✕ Done</button>
+    </div>
+    <div id="ctlHint" hidden>Tap = click · Hold = right-click · Drag = drag · Two fingers = scroll</div>
+    <input id="kbd" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send">
     <div id="vControls">
+      <button id="ctlBtn" hidden>🖱 Control PC</button>
       <button id="muteBtn">🔇 Mute</button>
       <button id="fsBtn">⛶ Fullscreen</button>
       <button id="discBtn">✕ Disconnect</button>
@@ -222,6 +266,13 @@ function startHost(){
     hostStatus('This browser can’t share its screen. Use Chrome or Edge on a computer. Phones can only watch.', 'err');
     $('shareBtn').disabled = true;
   }
+  if (store.get('hc_helper_token')) connectHelper(true);
+  if (store.get('hc_audio_dev') && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+    navigator.mediaDevices.enumerateDevices().then(ds => {
+      const id = store.get('hc_audio_dev'), d = ds.find(x => x.deviceId === id && x.kind === 'audioinput');
+      if (d) { const o = document.createElement('option'); o.value = id; o.textContent = '🎚 ' + (d.label || 'Saved sound device'); $('audioSrc').append(o); $('audioSrc').value = id; }
+    }).catch(() => {});
+  }
   let code = store.get('hc_host_code');
   if (!code || code.length !== 6) { code = randCode(6, ALPHA); store.set('hc_host_code', code); }
   openHostPeer(code);
@@ -278,6 +329,10 @@ function handleIncoming(conn){
 
 function onHostData(conn, msg){
   if (!msg || typeof msg !== 'object') return;
+  if (msg.t === 'input') {
+    if (host.viewers.has(conn.peer) && controlOn()) forwardInput(msg);   // only approved phones
+    return;
+  }
   if (msg.t === 'hello') {
     if (host.viewers.has(conn.peer)) return;
     if (host.pending && host.pending.conn.open && host.pending.conn !== conn) {
@@ -309,6 +364,7 @@ function approvePending(){
     host.pending = null; hidePending();
     p.conn.send({ t: host.stream ? 'paired' : 'waiting' });
     if (host.stream) callViewer(p.conn.peer);
+    p.conn.send({ t: 'control', on: controlOn() });
     renderViewers();
     hostStatus(p.name + ' paired.', 'ok');
   } else {
@@ -393,6 +449,15 @@ async function startShare(){
     if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') hostStatus('Couldn’t start sharing: ' + e.message, 'err');
     return;
   }
+  const devId = $('audioSrc').value;
+  if (devId) {
+    try {
+      const mic = await navigator.mediaDevices.getUserMedia({ audio: {
+        deviceId: { exact: devId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 } });
+      stream.getAudioTracks().forEach(t => { t.stop(); stream.removeTrack(t); });
+      mic.getAudioTracks().forEach(t => stream.addTrack(t));
+    } catch (e) { hostStatus('Couldn’t open that sound device: ' + e.message + '. Using the picker’s sound instead.', 'warn'); }
+  }
   stopShare(true);
   host.stream = stream;
   const vt = stream.getVideoTracks()[0];
@@ -401,13 +466,110 @@ async function startShare(){
     vt.addEventListener('ended', () => { if (host.stream === stream) stopShare(); });
   }
   $('preview').srcObject = stream; $('preview').hidden = false;
+  const surf = vt && vt.getSettings().displaySurface;
   $('audioNote').innerHTML = stream.getAudioTracks().length
     ? '🔊 Sound is included.'
-    : '🔇 <b>No sound captured.</b> Choose again and tick “Share tab audio” or “Share system audio”.';
+    : (surf === 'window'
+      ? '🔇 <b>No sound, because a single window was shared.</b> Browsers can’t capture sound from one window. Click “Change what’s shared”, pick <b>Entire screen</b> and tick <b>“Share system audio”</b>. Or choose a sound device above (e.g. Stereo Mix).'
+      : '🔇 <b>No sound captured.</b> Choose again and tick “Share tab audio” / “Share system audio”, or pick a sound device above.');
   $('shareBtn').textContent = 'Change what’s shared';
   $('stopBtn').hidden = false;
   for (const [id, v] of host.viewers) { v.conn.send({ t: 'paired' }); callViewer(id); }
   hostStatus(host.viewers.size ? 'Streaming to your phone.' : 'Sharing. Waiting for a phone to pair.', 'ok');
+  broadcastControl();
+}
+
+async function scanAudio(){
+  try {
+    const tmp = await navigator.mediaDevices.getUserMedia({ audio: true });   // needed to see device names
+    tmp.getTracks().forEach(t => t.stop());
+  } catch (e) { hostStatus('Sound device access was blocked: ' + e.message, 'warn'); }
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+  const sel = $('audioSrc'), keep = sel.value || store.get('hc_audio_dev') || '';
+  sel.length = 1;
+  for (const d of devs) {
+    const o = document.createElement('option');
+    o.value = d.deviceId; o.textContent = '🎚 ' + (d.label || 'Sound input');
+    if (/stereo mix|what u hear|loopback|cable output|blackhole|monitor of/i.test(d.label)) o.textContent += '  ← PC sound';
+    sel.append(o);
+  }
+  if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  hostStatus(devs.length ? 'Sound devices found. Pick one marked “← PC sound” to send what your PC is playing.' : 'No sound devices found.', 'ok');
+}
+
+/* ---------- remote-control helper (runs on this PC) ---------- */
+const helper = { ws: null, ready: false, retry: null, want: false };
+const helperStatus = (m, k) => setStatus($('helperStatus'), m, k);
+
+function connectHelper(auto){
+  const token = $('helperToken').value.trim();
+  if (!token) { if (!auto) helperStatus('Paste the code shown in the helper window first.', 'err'); return; }
+  store.set('hc_helper_token', token);
+  if (!auto) helper.want = true;
+  clearTimeout(helper.retry);
+  if (helper.ws) { const o = helper.ws; helper.ws = null; try { o.close(); } catch {} }
+  helperStatus('Connecting to helper…');
+  let ws;
+  try { ws = new WebSocket('ws://127.0.0.1:8765'); } catch (e) { helperStatus('Couldn’t reach the helper: ' + e.message, 'err'); return; }
+  helper.ws = ws;
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'auth', token }));
+  ws.onmessage = ev => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.t === 'ok') {
+      helper.ready = true; helper.want = true;
+      $('allowCtl').disabled = false;
+      helperStatus(`Helper connected (screen ${m.w}×${m.h}). Tick the box above to allow control.`, 'ok');
+      broadcastControl();
+    } else if (m.t === 'denied') {
+      helper.want = false;
+      helperStatus('The helper rejected that code. Check it matches the helper window.', 'err');
+    }
+  };
+  ws.onclose = () => {
+    if (helper.ws !== ws) return;
+    const was = helper.ready;
+    helper.ready = false; helper.ws = null;
+    $('allowCtl').disabled = true;
+    broadcastControl();
+    if (helper.want) {
+      helperStatus(was ? 'Helper disconnected. Retrying…' : 'Helper not found. Is it running on this PC? Retrying…', 'warn');
+      helper.retry = setTimeout(() => connectHelper(false), 5000);
+    } else if (auto && !was) helperStatus('Helper not connected.', '');
+  };
+}
+
+function surfaceOk(){
+  const vt = host.stream && host.stream.getVideoTracks()[0];
+  if (!vt) return false;
+  const s = vt.getSettings().displaySurface;
+  return !s || s === 'monitor';
+}
+function controlOn(){ return helper.ready && $('allowCtl').checked && !!host.stream && surfaceOk(); }
+
+function broadcastControl(){
+  const on = controlOn();
+  for (const v of host.viewers.values()) if (v.conn.open) v.conn.send({ t: 'control', on });
+  if (helper.ready && $('allowCtl').checked) {
+    if (!host.stream) helperStatus('Control allowed. It turns on once you start sharing your Entire screen.', 'ok');
+    else if (!surfaceOk()) helperStatus('Remote control only works when you share your Entire screen.', 'warn');
+    else helperStatus('Remote control is ON. Paired phones can control this PC.', 'warn');
+  } else if (helper.ready) helperStatus('Helper connected. Remote control is off.', 'ok');
+}
+
+const INPUT_ACTIONS = ['click', 'down', 'move', 'up', 'scroll', 'key', 'text'];
+function forwardInput(m){
+  if (!helper.ws || helper.ws.readyState !== 1 || !INPUT_ACTIONS.includes(m.a)) return;
+  const out = { a: m.a };
+  if (m.x !== undefined) {
+    const x = +m.x, y = +m.y;
+    if (!isFinite(x) || !isFinite(y)) return;
+    out.x = Math.min(1, Math.max(0, x)); out.y = Math.min(1, Math.max(0, y));
+  } else if (m.a === 'click' || m.a === 'down' || m.a === 'move') return;
+  if (m.a === 'click') out.b = m.b === 'right' ? 'right' : 'left';
+  if (m.a === 'scroll') out.n = Math.max(-20, Math.min(20, Math.trunc(+m.n) || 0));
+  if (m.a === 'key') out.k = String(m.k || '').slice(0, 20);
+  if (m.a === 'text') out.s = String(m.s || '').slice(0, 200);
+  helper.ws.send(JSON.stringify(out));
 }
 
 function stopShare(silent){
@@ -421,6 +583,7 @@ function stopShare(silent){
     $('shareBtn').textContent = 'Choose tab / window / screen';
     $('stopBtn').hidden = true;
     hostStatus('Sharing stopped. Phones stay paired.', 'ok');
+    broadcastControl();
   }
   renderViewers();
 }
@@ -433,6 +596,14 @@ $('quality').addEventListener('change', () => {
   for (const v of host.viewers.values()) if (v.call && v.call.peerConnection) applyBitrate(v.call.peerConnection);
 });
 
+$('audioScan').onclick = scanAudio;
+$('audioSrc').addEventListener('change', () => {
+  store.set('hc_audio_dev', $('audioSrc').value);
+  if (host.stream) hostStatus('Click “Change what’s shared” to use the new sound source.', 'ok');
+});
+$('helperToken').value = store.get('hc_helper_token') || '';
+$('helperBtn').onclick = () => connectHelper(false);
+$('allowCtl').addEventListener('change', broadcastControl);
 $('shareBtn').onclick = startShare;
 $('stopBtn').onclick = () => stopShare();
 $('newCodeBtn').onclick = () => { if (confirm('Make a new pairing code? Connected phones will be disconnected.')) newHostCode(); };
@@ -444,6 +615,9 @@ $('hostBack').onclick = () => {
   stopShare(true);
   for (const id of [...host.viewers.keys()]) dropViewer(id, true);
   if (host.peer) { const p = host.peer; host.peer = null; p.destroy(); }
+  helper.want = false; clearTimeout(helper.retry);
+  if (helper.ws) { const w = helper.ws; helper.ws = null; helper.ready = false; try { w.close(); } catch {} }
+  $('allowCtl').checked = false; $('allowCtl').disabled = true;
   setMode(null); show('home');
 };
 
@@ -474,6 +648,7 @@ function viewerCleanup(){
   if (viewer.call) { try { viewer.call.close(); } catch {} viewer.call = null; }
   if (p) p.destroy();
   const v = $('remote'); v.srcObject = null;
+  setCtlAvail(false);
   releaseWake();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
@@ -545,6 +720,8 @@ function onViewerData(msg){
       viewerLost('Your PC is approving another device. Try again in a moment.'); break;
     case 'rejected':
       viewerLost('Your PC didn’t approve this phone, or disconnected it.'); break;
+    case 'control':
+      setCtlAvail(!!msg.on); break;
     case 'waiting':
       viewer.state = 'paired';
       if (viewer.call) { try { viewer.call.close(); } catch {} viewer.call = null; }
@@ -609,10 +786,158 @@ $('muteBtn').onclick = e => { e.stopPropagation(); toggleMute(); showControls();
 $('fsBtn').onclick = e => { e.stopPropagation(); goFullscreen(); showControls(); };
 $('discBtn').onclick = e => { e.stopPropagation(); viewerLost(); $('vStatus').hidden = true; };
 $('vWatch').addEventListener('click', () => {
+  if (viewer.ctl) return;
   const c = $('vControls');
   if (c.classList.contains('hide')) showControls(); else if (viewer.state === 'watching') c.classList.add('hide');
 });
 $('viewerBack').onclick = () => { viewerCleanup(); setMode(null); show('home'); };
+
+/* ---------- remote control from the phone ---------- */
+viewer.ctlAvail = false; viewer.ctl = false;
+
+function setCtlAvail(on){
+  viewer.ctlAvail = on;
+  $('ctlBtn').hidden = !on;
+  if (!on && viewer.ctl) exitCtl();
+}
+function enterCtl(){
+  if (!viewer.ctlAvail) return;
+  if (document.fullscreenElement === null && $('remote').webkitDisplayingFullscreen) $('remote').webkitExitFullscreen();
+  viewer.ctl = true;
+  $('vWatch').classList.add('ctl');
+  $('ctlBar').hidden = false; $('ctlHint').hidden = false;
+  clearTimeout(viewer.hideTimer);
+  $('vControls').classList.add('hide');
+  setTimeout(() => { if (viewer.ctl) $('ctlHint').hidden = true; }, 5000);
+}
+function exitCtl(){
+  viewer.ctl = false;
+  $('vWatch').classList.remove('ctl');
+  $('ctlBar').hidden = true; $('ctlHint').hidden = true;
+  $('kbd').blur();
+  showControls();
+}
+function sendInput(m){
+  if (viewer.ctl && viewer.conn && viewer.conn.open) viewer.conn.send(Object.assign({ t: 'input' }, m));
+}
+
+// Convert a touch position on the phone into a 0–1 position on the PC screen
+// (allowing for the black bars around the video).
+function normPoint(cx, cy, clamp){
+  const v = $('remote'), r = v.getBoundingClientRect();
+  const vw = v.videoWidth, vh = v.videoHeight;
+  if (!vw || !vh) return null;
+  const s = Math.min(r.width / vw, r.height / vh);
+  const w = vw * s, h = vh * s;
+  let x = (cx - r.left - (r.width - w) / 2) / w;
+  let y = (cy - r.top - (r.height - h) / 2) / h;
+  if (clamp) { x = Math.min(1, Math.max(0, x)); y = Math.min(1, Math.max(0, y)); }
+  else if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+  return { x: +x.toFixed(4), y: +y.toFixed(4) };
+}
+
+function ripple(cx, cy, right){
+  const d = document.createElement('div');
+  d.className = 'ripple' + (right ? ' right' : '');
+  d.style.left = cx + 'px'; d.style.top = cy + 'px';
+  $('vWatch').append(d);
+  setTimeout(() => d.remove(), 500);
+}
+
+const g = { pts: new Map(), start: null, long: null, longFired: false, drag: false, scroll: false, lastY: 0, acc: 0, lastMove: 0 };
+const avgY = () => { let s = 0; for (const p of g.pts.values()) s += p.y; return s / g.pts.size; };
+const rv = $('remote');
+
+rv.addEventListener('pointerdown', e => {
+  if (!viewer.ctl) return;
+  e.preventDefault();
+  try { rv.setPointerCapture(e.pointerId); } catch {}
+  g.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (g.pts.size === 1) {
+    g.start = { x: e.clientX, y: e.clientY };
+    g.longFired = false; g.drag = false; g.scroll = false;
+    clearTimeout(g.long);
+    g.long = setTimeout(() => {
+      if (g.drag || g.scroll || g.pts.size !== 1) return;
+      const p = normPoint(g.start.x, g.start.y);
+      if (!p) return;
+      g.longFired = true;
+      sendInput({ a: 'click', x: p.x, y: p.y, b: 'right' });
+      ripple(g.start.x, g.start.y, true);
+      if (navigator.vibrate) navigator.vibrate(30);
+    }, 550);
+  } else if (g.pts.size === 2) {
+    clearTimeout(g.long);
+    if (g.drag) { sendInput({ a: 'up' }); g.drag = false; }
+    g.scroll = true; g.lastY = avgY(); g.acc = 0;
+  }
+});
+
+rv.addEventListener('pointermove', e => {
+  if (!viewer.ctl || !g.pts.has(e.pointerId)) return;
+  g.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (g.scroll) {
+    if (g.pts.size < 2) return;
+    const y = avgY(); g.acc += y - g.lastY; g.lastY = y;
+    const steps = Math.trunc(g.acc / 25);
+    if (steps) { g.acc -= steps * 25; sendInput({ a: 'scroll', n: steps }); }
+    return;
+  }
+  if (g.longFired || !g.start) return;
+  if (!g.drag && Math.hypot(e.clientX - g.start.x, e.clientY - g.start.y) > 12) {
+    clearTimeout(g.long);
+    const p = normPoint(g.start.x, g.start.y);
+    if (!p) return;
+    g.drag = true;
+    sendInput({ a: 'down', x: p.x, y: p.y });
+  }
+  if (g.drag) {
+    const now = performance.now();
+    if (now - g.lastMove < 33) return;
+    g.lastMove = now;
+    const p = normPoint(e.clientX, e.clientY, true);
+    if (p) sendInput({ a: 'move', x: p.x, y: p.y });
+  }
+});
+
+function endPointer(e){
+  if (!g.pts.has(e.pointerId)) return;
+  const wasSingle = g.pts.size === 1;
+  g.pts.delete(e.pointerId);
+  if (!viewer.ctl || !wasSingle) return;
+  clearTimeout(g.long);
+  if (g.drag) {
+    const p = normPoint(e.clientX, e.clientY, true);
+    sendInput(p ? { a: 'up', x: p.x, y: p.y } : { a: 'up' });
+  } else if (!g.scroll && !g.longFired && e.type === 'pointerup' && g.start) {
+    const p = normPoint(g.start.x, g.start.y);
+    if (p) { sendInput({ a: 'click', x: p.x, y: p.y, b: 'left' }); ripple(g.start.x, g.start.y); }
+  }
+  g.drag = false; g.scroll = false; g.start = null;
+}
+rv.addEventListener('pointerup', endPointer);
+rv.addEventListener('pointercancel', endPointer);
+rv.addEventListener('contextmenu', e => { if (viewer.ctl) e.preventDefault(); });
+
+// Typing: the phone keyboard types into a hidden box; we send the changes.
+const kbd = $('kbd'); let kbPrev = '';
+$('kbBtn').onclick = e => { e.stopPropagation(); kbd.value = ''; kbPrev = ''; kbd.focus(); };
+kbd.addEventListener('input', () => {
+  const v = kbd.value;
+  let i = 0; while (i < v.length && i < kbPrev.length && v[i] === kbPrev[i]) i++;
+  for (let k = 0; k < kbPrev.length - i; k++) sendInput({ a: 'key', k: 'backspace' });
+  const add = v.slice(i);
+  if (add) sendInput({ a: 'text', s: add });
+  kbPrev = v;
+});
+kbd.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); sendInput({ a: 'key', k: 'enter' }); kbd.value = ''; kbPrev = ''; }
+  else if (e.key === 'Backspace' && kbd.value === '') sendInput({ a: 'key', k: 'backspace' });
+});
+document.querySelectorAll('#ctlBar [data-key]').forEach(b => b.onclick = e => { e.stopPropagation(); sendInput({ a: 'key', k: b.dataset.key }); });
+$('ctlBar').addEventListener('click', e => e.stopPropagation());
+$('ctlBtn').onclick = e => { e.stopPropagation(); enterCtl(); };
+$('ctlExit').onclick = e => { e.stopPropagation(); exitCtl(); };
 
 /* =====================================================================
    ROUTING
